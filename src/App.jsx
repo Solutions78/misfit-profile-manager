@@ -45,7 +45,17 @@ function parseLine(line) {
   return { type: 'raw', key: null, value: null, raw: line };
 }
 
-function EntryRow({ entry }) {
+function DeleteButton({ onClick }) {
+  return (
+    <button className="btn-delete" onClick={onClick} title="Delete entry">
+      <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+        <path d="M2 3.5h9M5 3.5V2.5a.5.5 0 0 1 .5-.5h2a.5.5 0 0 1 .5.5v1M3 3.5l.6 7a.5.5 0 0 0 .5.5h4.8a.5.5 0 0 0 .5-.5l.6-7" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/>
+      </svg>
+    </button>
+  );
+}
+
+function EntryRow({ entry, onDelete }) {
   const badge = (label, color) => (
     <span className={`badge badge-${color}`}>{label}</span>
   );
@@ -56,6 +66,7 @@ function EntryRow({ entry }) {
         <td className="entry-type">{badge('alias', 'purple')}</td>
         <td className="entry-key"><code>{entry.key}</code></td>
         <td className="entry-value"><code>{entry.value}</code></td>
+        <td className="entry-actions"><DeleteButton onClick={() => onDelete(entry)} /></td>
       </tr>
     );
   }
@@ -65,6 +76,7 @@ function EntryRow({ entry }) {
         <td className="entry-type">{badge('export', 'blue')}</td>
         <td className="entry-key"><code>{entry.key}</code></td>
         <td className="entry-value"><code>{entry.value}</code></td>
+        <td className="entry-actions" />
       </tr>
     );
   }
@@ -73,6 +85,7 @@ function EntryRow({ entry }) {
       <tr className="entry-row">
         <td className="entry-type">{badge('setopt', 'teal')}</td>
         <td className="entry-key" colSpan={2}><code>{entry.value}</code></td>
+        <td className="entry-actions" />
       </tr>
     );
   }
@@ -81,6 +94,7 @@ function EntryRow({ entry }) {
       <tr className="entry-row">
         <td className="entry-type">{badge('fn', 'orange')}</td>
         <td className="entry-key" colSpan={2}><code>{entry.key}</code></td>
+        <td className="entry-actions" />
       </tr>
     );
   }
@@ -88,7 +102,86 @@ function EntryRow({ entry }) {
     <tr className="entry-row">
       <td className="entry-type">{badge('raw', 'gray')}</td>
       <td className="entry-key" colSpan={2}><code>{entry.raw}</code></td>
+      <td className="entry-actions" />
     </tr>
+  );
+}
+
+function AddSectionModal({ onClose, onSave }) {
+  const [title, setTitle] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async () => {
+    if (!title.trim()) return setError('Section name is required.');
+    setSaving(true);
+    setError('');
+    const result = await window.zshrcAPI.addSection(title.trim());
+    setSaving(false);
+    if (!result.ok) return setError(result.error);
+    onSave(result.content);
+  };
+
+  const handleKey = (e) => { if (e.key === 'Enter') handleSave(); };
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal modal-sm" onClick={e => e.stopPropagation()}>
+        <div className="modal-header">
+          <h2>Add New Section</h2>
+          <button className="modal-close" onClick={onClose}>✕</button>
+        </div>
+        <div className="modal-body">
+          <label>
+            Section name
+            <input
+              autoFocus
+              type="text"
+              placeholder="e.g. Docker Shortcuts"
+              value={title}
+              onChange={e => setTitle(e.target.value)}
+              onKeyDown={handleKey}
+            />
+          </label>
+          {title.trim() && (
+            <div className="preview">
+              <span className="preview-label">Preview</span>
+              <code>### {title.trim()}</code>
+            </div>
+          )}
+          {error && <div className="modal-error">{error}</div>}
+        </div>
+        <div className="modal-footer">
+          <button className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button className="btn-primary" onClick={handleSave} disabled={saving}>
+            {saving ? 'Saving…' : 'Add Section'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ConfirmModal({ entry, onCancel, onConfirm }) {
+  return (
+    <div className="modal-overlay" onClick={onCancel}>
+      <div className="modal modal-sm" onClick={e => e.stopPropagation()}>
+        <div className="modal-header">
+          <h2>Delete Entry</h2>
+          <button className="modal-close" onClick={onCancel}>✕</button>
+        </div>
+        <div className="modal-body">
+          <p className="confirm-msg">Remove this alias from <code>~/.zshrc</code>?</p>
+          <div className="preview">
+            <code>{entry.raw}</code>
+          </div>
+        </div>
+        <div className="modal-footer">
+          <button className="btn-secondary" onClick={onCancel}>Cancel</button>
+          <button className="btn-danger" onClick={onConfirm}>Delete</button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -230,7 +323,9 @@ export default function App() {
   const [sections, setSections] = useState([]);
   const [activeTab, setActiveTab] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [showModal, setShowModal] = useState(false);
+  const [showAddAlias, setShowAddAlias] = useState(false);
+  const [showAddSection, setShowAddSection] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(null); // entry or null
   const [error, setError] = useState('');
   const [tabMode, setTabMode] = useState(
     () => localStorage.getItem('tabMode') || 'scroll'
@@ -268,11 +363,35 @@ export default function App() {
     });
   };
 
-  const handleSave = (newContent) => {
+  const applyContent = useCallback((newContent, keepTab = true) => {
     const parsed = parseZshrc(newContent);
     setSections(parsed);
-    setActiveTab(prev => Math.min(prev, Math.max(0, parsed.length - 1)));
-    setShowModal(false);
+    if (keepTab) {
+      setActiveTab(prev => Math.min(prev, Math.max(0, parsed.length - 1)));
+    } else {
+      setActiveTab(parsed.length - 1);
+    }
+  }, []);
+
+  const handleAliasSaved = (newContent) => {
+    applyContent(newContent);
+    setShowAddAlias(false);
+  };
+
+  const handleSectionSaved = (newContent) => {
+    applyContent(newContent, false); // jump to the new (last) tab
+    setShowAddSection(false);
+  };
+
+  const handleDeleteConfirmed = async () => {
+    const entry = confirmDelete;
+    setConfirmDelete(null);
+    const result = await window.zshrcAPI.deleteEntry(entry.raw);
+    if (!result.ok) {
+      setError(result.error);
+    } else {
+      applyContent(result.content);
+    }
   };
 
   const active = sections[activeTab];
@@ -290,7 +409,8 @@ export default function App() {
             {tabMode === 'scroll' ? <IconWrap /> : <IconScroll />}
             <span>{tabMode === 'scroll' ? 'Wrap' : 'Scroll'}</span>
           </button>
-          <button className="btn-add" onClick={() => setShowModal(true)}>+ Add Alias</button>
+          <button className="btn-secondary-action" onClick={() => setShowAddSection(true)}>+ Section</button>
+          <button className="btn-add" onClick={() => setShowAddAlias(true)}>+ Add Alias</button>
         </div>
       </div>
 
@@ -326,10 +446,13 @@ export default function App() {
                         <th>Type</th>
                         <th>Shortcut / Key</th>
                         <th>Command / Value</th>
+                        <th className="th-actions" />
                       </tr>
                     </thead>
                     <tbody>
-                      {active.entries.map((e, i) => <EntryRow key={i} entry={e} />)}
+                      {active.entries.map((e, i) => (
+                        <EntryRow key={i} entry={e} onDelete={setConfirmDelete} />
+                      ))}
                     </tbody>
                   </table>
                 )
@@ -338,11 +461,26 @@ export default function App() {
         </>
       )}
 
-      {showModal && (
+      {showAddAlias && (
         <AddAliasModal
           sections={sections}
-          onClose={() => setShowModal(false)}
-          onSave={handleSave}
+          onClose={() => setShowAddAlias(false)}
+          onSave={handleAliasSaved}
+        />
+      )}
+
+      {showAddSection && (
+        <AddSectionModal
+          onClose={() => setShowAddSection(false)}
+          onSave={handleSectionSaved}
+        />
+      )}
+
+      {confirmDelete && (
+        <ConfirmModal
+          entry={confirmDelete}
+          onCancel={() => setConfirmDelete(null)}
+          onConfirm={handleDeleteConfirmed}
         />
       )}
     </div>

@@ -95,3 +95,41 @@ ipcMain.handle('zshrc:add-alias', async (_event, { section, shortcut, command })
     return { ok: false, error: err.message };
   }
 });
+
+// --- IPC: add section ---
+ipcMain.handle('zshrc:add-section', async (_event, title) => {
+  try {
+    if (!title || !title.trim()) return { ok: false, error: 'Section title is required.' };
+    const sectionHeader = `### ${title.trim()}`;
+    let content = fs.readFileSync(ZSHRC_PATH, 'utf8');
+    if (content.includes(sectionHeader)) {
+      return { ok: false, error: 'A section with that name already exists.' };
+    }
+    content = `${content.trimEnd()}\n\n${sectionHeader}\n`;
+    fs.writeFileSync(ZSHRC_PATH, content, 'utf8');
+    return { ok: true, content };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+// --- IPC: delete entry ---
+ipcMain.handle('zshrc:delete-entry', async (_event, raw) => {
+  try {
+    let content = fs.readFileSync(ZSHRC_PATH, 'utf8');
+    const lines = content.split('\n');
+    const idx = lines.findIndex(l => l.trim() === raw.trim());
+    if (idx === -1) return { ok: false, error: 'Entry not found in file.' };
+    lines.splice(idx, 1);
+    content = lines.join('\n');
+    fs.writeFileSync(ZSHRC_PATH, content, 'utf8');
+    await new Promise((resolve, reject) => {
+      exec(`zsh -l -c "source ${ZSHRC_PATH}"`, (err) => {
+        if (err) reject(err); else resolve();
+      });
+    });
+    return { ok: true, content };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
