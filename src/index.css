@@ -57,8 +57,31 @@ body {
   padding-left: 80px; /* clear traffic lights */
 }
 
-.btn-add {
+.titlebar-actions {
   -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-icon-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--bg4);
+  color: var(--text2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.btn-icon-toggle:hover { color: var(--text); border-color: var(--accent); }
+.btn-icon-toggle svg { flex-shrink: 0; }
+
+.btn-add {
   background: linear-gradient(135deg, var(--accent), var(--accent2));
   color: #fff;
   border: none;
@@ -78,11 +101,34 @@ body {
   padding: 8px 12px 0;
   background: var(--bg2);
   border-bottom: 1px solid var(--border);
-  overflow-x: auto;
-  scrollbar-width: none;
   flex-shrink: 0;
 }
-.tabs::-webkit-scrollbar { display: none; }
+
+/* Scroll mode: single row, horizontal scroll with visible thin scrollbar */
+.tabs-scroll {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.tabs-scroll::-webkit-scrollbar { height: 4px; }
+.tabs-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+.tabs-scroll::-webkit-scrollbar-track { background: transparent; }
+
+/* Wrap mode: rows fill naturally, cap at 4 rows (~4 × 33px) then scroll */
+.tabs-wrap {
+  flex-wrap: wrap;
+  overflow-x: hidden;
+  overflow-y: auto;
+  max-height: calc(4 * 33px + 8px); /* 4 rows + top padding */
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  align-content: flex-start;
+}
+.tabs-wrap::-webkit-scrollbar { width: 4px; }
+.tabs-wrap::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+.tabs-wrap::-webkit-scrollbar-track { background: transparent; }
 
 .tab {
   background: transparent;
@@ -96,6 +142,7 @@ body {
   cursor: pointer;
   white-space: nowrap;
   transition: color 0.15s, background 0.15s;
+  flex-shrink: 0;
 }
 .tab:hover { color: var(--text); background: var(--bg3); }
 .tab-active {

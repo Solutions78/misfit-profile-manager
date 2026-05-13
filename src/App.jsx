@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 
 const SECTION_RE = /^### (.+)$/;
 
@@ -205,12 +205,38 @@ function AddAliasModal({ sections, onClose, onSave }) {
   );
 }
 
+// SVG icons for the toggle button
+function IconScroll() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+      <rect x="1" y="4" width="13" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.2"/>
+      <path d="M4 10.5h7M11.5 7.5l1.5 1.5-1.5 1.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>
+  );
+}
+
+function IconWrap() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+      <rect x="1" y="2" width="5.5" height="4" rx="1" stroke="currentColor" strokeWidth="1.2"/>
+      <rect x="8.5" y="2" width="5.5" height="4" rx="1" stroke="currentColor" strokeWidth="1.2"/>
+      <rect x="1" y="9" width="5.5" height="4" rx="1" stroke="currentColor" strokeWidth="1.2"/>
+      <rect x="8.5" y="9" width="5.5" height="4" rx="1" stroke="currentColor" strokeWidth="1.2"/>
+    </svg>
+  );
+}
+
 export default function App() {
   const [sections, setSections] = useState([]);
   const [activeTab, setActiveTab] = useState(0);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [error, setError] = useState('');
+  const [tabMode, setTabMode] = useState(
+    () => localStorage.getItem('tabMode') || 'scroll'
+  );
+  const tabsRef = useRef(null);
+  const activeTabRef = useRef(null);
 
   const loadZshrc = useCallback(async () => {
     setLoading(true);
@@ -227,6 +253,21 @@ export default function App() {
 
   useEffect(() => { loadZshrc(); }, [loadZshrc]);
 
+  // Scroll active tab into view in scroll mode
+  useEffect(() => {
+    if (tabMode === 'scroll' && activeTabRef.current) {
+      activeTabRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    }
+  }, [activeTab, tabMode]);
+
+  const toggleTabMode = () => {
+    setTabMode(prev => {
+      const next = prev === 'scroll' ? 'wrap' : 'scroll';
+      localStorage.setItem('tabMode', next);
+      return next;
+    });
+  };
+
   const handleSave = (newContent) => {
     const parsed = parseZshrc(newContent);
     setSections(parsed);
@@ -240,7 +281,17 @@ export default function App() {
     <div className="app">
       <div className="titlebar">
         <span className="titlebar-title">Misfit Profile Manager</span>
-        <button className="btn-add" onClick={() => setShowModal(true)}>+ Add Alias</button>
+        <div className="titlebar-actions">
+          <button
+            className="btn-icon-toggle"
+            onClick={toggleTabMode}
+            title={tabMode === 'scroll' ? 'Switch to wrap mode' : 'Switch to scroll mode'}
+          >
+            {tabMode === 'scroll' ? <IconWrap /> : <IconScroll />}
+            <span>{tabMode === 'scroll' ? 'Wrap' : 'Scroll'}</span>
+          </button>
+          <button className="btn-add" onClick={() => setShowModal(true)}>+ Add Alias</button>
+        </div>
       </div>
 
       {loading && <div className="loading">Loading ~/.zshrc…</div>}
@@ -248,10 +299,14 @@ export default function App() {
 
       {!loading && !error && (
         <>
-          <div className="tabs">
+          <div
+            ref={tabsRef}
+            className={`tabs tabs-${tabMode}`}
+          >
             {sections.map((s, i) => (
               <button
                 key={s.title}
+                ref={i === activeTab ? activeTabRef : null}
                 className={`tab ${i === activeTab ? 'tab-active' : ''}`}
                 onClick={() => setActiveTab(i)}
               >
