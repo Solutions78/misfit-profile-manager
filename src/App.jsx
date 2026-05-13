@@ -1,0 +1,295 @@
+import React, { useState, useEffect, useCallback } from 'react';
+
+const SECTION_RE = /^### (.+)$/;
+
+function parseZshrc(content) {
+  const lines = content.split('\n');
+  const sections = [];
+  let current = null;
+
+  for (const line of lines) {
+    const m = line.match(SECTION_RE);
+    if (m) {
+      if (current) sections.push(current);
+      current = { title: m[1], entries: [] };
+    } else if (current) {
+      const trimmed = line.trim();
+      if (trimmed && !trimmed.startsWith('#')) {
+        current.entries.push(parseLine(trimmed));
+      }
+    }
+  }
+  if (current) sections.push(current);
+  return sections;
+}
+
+function parseLine(line) {
+  // alias foo='bar baz'
+  const aliasMatch = line.match(/^alias\s+([^=]+)='(.*)'$/);
+  if (aliasMatch) return { type: 'alias', key: aliasMatch[1], value: aliasMatch[2], raw: line };
+
+  // alias foo="bar baz"
+  const aliasMatchDQ = line.match(/^alias\s+([^=]+)="(.*)"$/);
+  if (aliasMatchDQ) return { type: 'alias', key: aliasMatchDQ[1], value: aliasMatchDQ[2], raw: line };
+
+  // export VAR=value
+  const exportMatch = line.match(/^export\s+([^=]+)=(.*)$/);
+  if (exportMatch) return { type: 'export', key: exportMatch[1], value: exportMatch[2].replace(/^["']|["']$/g, ''), raw: line };
+
+  // setopt ...
+  if (line.startsWith('setopt')) return { type: 'setopt', key: null, value: line.replace('setopt ', ''), raw: line };
+
+  // function definition start / single-line function call
+  if (line.endsWith('{') || line.endsWith('(')) return { type: 'function', key: line, value: null, raw: line };
+
+  return { type: 'raw', key: null, value: null, raw: line };
+}
+
+function EntryRow({ entry }) {
+  const badge = (label, color) => (
+    <span className={`badge badge-${color}`}>{label}</span>
+  );
+
+  if (entry.type === 'alias') {
+    return (
+      <tr className="entry-row">
+        <td className="entry-type">{badge('alias', 'purple')}</td>
+        <td className="entry-key"><code>{entry.key}</code></td>
+        <td className="entry-value"><code>{entry.value}</code></td>
+      </tr>
+    );
+  }
+  if (entry.type === 'export') {
+    return (
+      <tr className="entry-row">
+        <td className="entry-type">{badge('export', 'blue')}</td>
+        <td className="entry-key"><code>{entry.key}</code></td>
+        <td className="entry-value"><code>{entry.value}</code></td>
+      </tr>
+    );
+  }
+  if (entry.type === 'setopt') {
+    return (
+      <tr className="entry-row">
+        <td className="entry-type">{badge('setopt', 'teal')}</td>
+        <td className="entry-key" colSpan={2}><code>{entry.value}</code></td>
+      </tr>
+    );
+  }
+  if (entry.type === 'function') {
+    return (
+      <tr className="entry-row">
+        <td className="entry-type">{badge('fn', 'orange')}</td>
+        <td className="entry-key" colSpan={2}><code>{entry.key}</code></td>
+      </tr>
+    );
+  }
+  return (
+    <tr className="entry-row">
+      <td className="entry-type">{badge('raw', 'gray')}</td>
+      <td className="entry-key" colSpan={2}><code>{entry.raw}</code></td>
+    </tr>
+  );
+}
+
+function AddAliasModal({ sections, onClose, onSave }) {
+  const [shortcut, setShortcut] = useState('');
+  const [command, setCommand] = useState('');
+  const [section, setSection] = useState(sections[0]?.title ?? 'Common Aliases');
+  const [newSection, setNewSection] = useState('');
+  const [useNew, setUseNew] = useState(false);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const targetSection = useNew ? newSection.trim() : section;
+
+  const handleSave = async () => {
+    if (!shortcut.trim()) return setError('Shortcut text is required.');
+    if (!command.trim()) return setError('Command is required.');
+    if (!targetSection) return setError('Section is required.');
+    if (!/^[a-zA-Z0-9_.\-]+$/.test(shortcut.trim())) {
+      return setError('Shortcut can only contain letters, numbers, underscores, hyphens, or dots.');
+    }
+    setSaving(true);
+    setError('');
+    const result = await window.zshrcAPI.addAlias({
+      section: targetSection,
+      shortcut: shortcut.trim(),
+      command: command.trim(),
+    });
+    setSaving(false);
+    if (!result.ok) return setError(result.error);
+    onSave(result.content);
+  };
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={e => e.stopPropagation()}>
+        <div className="modal-header">
+          <h2>Add New Alias</h2>
+          <button className="modal-close" onClick={onClose}>✕</button>
+        </div>
+
+        <div className="modal-body">
+          <label>
+            Shortcut text
+            <input
+              autoFocus
+              type="text"
+              placeholder="e.g. myproject"
+              value={shortcut}
+              onChange={e => setShortcut(e.target.value)}
+            />
+          </label>
+
+          <label>
+            Command
+            <input
+              type="text"
+              placeholder="e.g. cd ~/Projects/myproject"
+              value={command}
+              onChange={e => setCommand(e.target.value)}
+            />
+          </label>
+
+          <label>
+            Section
+            <div className="section-picker">
+              <select
+                disabled={useNew}
+                value={section}
+                onChange={e => setSection(e.target.value)}
+              >
+                {sections.map(s => (
+                  <option key={s.title} value={s.title}>{s.title}</option>
+                ))}
+              </select>
+              <label className="new-section-toggle">
+                <input
+                  type="checkbox"
+                  checked={useNew}
+                  onChange={e => setUseNew(e.target.checked)}
+                />
+                New section
+              </label>
+            </div>
+            {useNew && (
+              <input
+                type="text"
+                placeholder="New section name"
+                value={newSection}
+                onChange={e => setNewSection(e.target.value)}
+                className="new-section-input"
+              />
+            )}
+          </label>
+
+          {shortcut && command && (
+            <div className="preview">
+              <span className="preview-label">Preview</span>
+              <code>alias {shortcut.trim()}='{command.trim()}'</code>
+            </div>
+          )}
+
+          {error && <div className="modal-error">{error}</div>}
+        </div>
+
+        <div className="modal-footer">
+          <button className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button className="btn-primary" onClick={handleSave} disabled={saving}>
+            {saving ? 'Saving…' : 'Add Alias'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  const [sections, setSections] = useState([]);
+  const [activeTab, setActiveTab] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [showModal, setShowModal] = useState(false);
+  const [error, setError] = useState('');
+
+  const loadZshrc = useCallback(async () => {
+    setLoading(true);
+    const result = await window.zshrcAPI.read();
+    if (!result.ok) {
+      setError(result.error);
+    } else {
+      const parsed = parseZshrc(result.content);
+      setSections(parsed);
+      setActiveTab(prev => Math.min(prev, Math.max(0, parsed.length - 1)));
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { loadZshrc(); }, [loadZshrc]);
+
+  const handleSave = (newContent) => {
+    const parsed = parseZshrc(newContent);
+    setSections(parsed);
+    setActiveTab(prev => Math.min(prev, Math.max(0, parsed.length - 1)));
+    setShowModal(false);
+  };
+
+  const active = sections[activeTab];
+
+  return (
+    <div className="app">
+      <div className="titlebar">
+        <span className="titlebar-title">Misfit Profile Manager</span>
+        <button className="btn-add" onClick={() => setShowModal(true)}>+ Add Alias</button>
+      </div>
+
+      {loading && <div className="loading">Loading ~/.zshrc…</div>}
+      {error && <div className="app-error">{error}</div>}
+
+      {!loading && !error && (
+        <>
+          <div className="tabs">
+            {sections.map((s, i) => (
+              <button
+                key={s.title}
+                className={`tab ${i === activeTab ? 'tab-active' : ''}`}
+                onClick={() => setActiveTab(i)}
+              >
+                {s.title}
+              </button>
+            ))}
+          </div>
+
+          <div className="content">
+            {active && (
+              active.entries.length === 0
+                ? <p className="empty">No entries in this section.</p>
+                : (
+                  <table className="entry-table">
+                    <thead>
+                      <tr>
+                        <th>Type</th>
+                        <th>Shortcut / Key</th>
+                        <th>Command / Value</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {active.entries.map((e, i) => <EntryRow key={i} entry={e} />)}
+                    </tbody>
+                  </table>
+                )
+            )}
+          </div>
+        </>
+      )}
+
+      {showModal && (
+        <AddAliasModal
+          sections={sections}
+          onClose={() => setShowModal(false)}
+          onSave={handleSave}
+        />
+      )}
+    </div>
+  );
+}
