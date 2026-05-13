@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, nativeImage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { exec } = require('node:child_process');
@@ -10,6 +10,7 @@ if (require('electron-squirrel-startup')) {
 const ZSHRC_PATH = path.join(process.env.HOME, '.zshrc');
 
 const createWindow = () => {
+  const iconPath = path.join(__dirname, '..', 'assets', 'icon.png');
   const mainWindow = new BrowserWindow({
     width: 1100,
     height: 750,
@@ -17,6 +18,7 @@ const createWindow = () => {
     minHeight: 500,
     titleBarStyle: 'hiddenInset',
     backgroundColor: '#1a1a2e',
+    icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
       preload: MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY,
       contextIsolation: true,
@@ -28,6 +30,10 @@ const createWindow = () => {
 };
 
 app.whenReady().then(() => {
+  const iconPath = path.join(__dirname, '..', 'assets', 'icon.png');
+  if (process.platform === 'darwin' && fs.existsSync(iconPath)) {
+    app.dock.setIcon(nativeImage.createFromPath(iconPath));
+  }
   createWindow();
 
   app.on('activate', () => {
