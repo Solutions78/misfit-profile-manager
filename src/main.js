@@ -164,6 +164,46 @@ ipcMain.handle('zshrc:add-section', async (_event, title) => {
   }
 });
 
+// --- IPC: edit entry (find old raw line, replace with new raw line) ---
+ipcMain.handle('zshrc:edit-entry', async (_event, { oldRaw, newRaw }) => {
+  try {
+    ensureProfileExists();
+    let content = fs.readFileSync(PROFILE_PATH, 'utf8');
+    const lines = content.split('\n');
+    const idx = lines.findIndex(l => l.trim() === oldRaw.trim());
+    if (idx === -1) return { ok: false, error: 'Original entry not found in file.' };
+    if (lines.some((l, i) => i !== idx && l.trim() === newRaw.trim())) {
+      return { ok: false, error: 'An identical entry already exists.' };
+    }
+    lines[idx] = newRaw;
+    content = lines.join('\n');
+    fs.writeFileSync(PROFILE_PATH, content, 'utf8');
+    await new Promise((resolve) => {
+      exec(sourceCommand(PROFILE_PATH), () => resolve());
+    });
+    return { ok: true, content };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+// --- IPC: rename section (replace ### OldTitle with ### NewTitle) ---
+ipcMain.handle('zshrc:rename-section', async (_event, { oldTitle, newTitle }) => {
+  try {
+    ensureProfileExists();
+    const oldHeader = `### ${oldTitle.trim()}`;
+    const newHeader = `### ${newTitle.trim()}`;
+    let content = fs.readFileSync(PROFILE_PATH, 'utf8');
+    if (!content.includes(oldHeader)) return { ok: false, error: 'Section not found.' };
+    if (content.includes(newHeader)) return { ok: false, error: 'A section with that name already exists.' };
+    content = content.replace(oldHeader, newHeader);
+    fs.writeFileSync(PROFILE_PATH, content, 'utf8');
+    return { ok: true, content };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
 // --- IPC: delete entry ---
 ipcMain.handle('zshrc:delete-entry', async (_event, raw) => {
   try {

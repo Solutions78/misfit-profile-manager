@@ -67,21 +67,108 @@ function DeleteButton({ onClick }) {
   );
 }
 
-function EntryRow({ entry, onDelete }) {
+function EntryRow({ entry, onDelete, onSaved }) {
+  const [editing, setEditing] = useState(false);
+  const [editKey, setEditKey] = useState('');
+  const [editVal, setEditVal] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const keyRef = useRef(null);
+
   const badge = (label, color) => (
     <span className={`badge badge-${color}`}>{label}</span>
   );
 
+  const startEdit = () => {
+    setEditKey(entry.key);
+    setEditVal(entry.value);
+    setSaveError('');
+    setEditing(true);
+    // Focus the key input on next tick
+    setTimeout(() => keyRef.current?.focus(), 0);
+  };
+
+  const cancelEdit = () => { setEditing(false); setSaveError(''); };
+
+  const commitEdit = async () => {
+    const k = editKey.trim();
+    const v = editVal.trim();
+    if (!k) return setSaveError('Shortcut cannot be empty.');
+    if (!v) return setSaveError('Command cannot be empty.');
+    if (!/^[a-zA-Z0-9_.=-]+$/.test(k)) return setSaveError('Invalid shortcut characters.');
+    const newRaw = `alias ${k}='${v}'`;
+    if (newRaw === entry.raw) { cancelEdit(); return; }
+    setSaving(true);
+    setSaveError('');
+    const result = await window.zshrcAPI.editEntry({ oldRaw: entry.raw, newRaw });
+    setSaving(false);
+    if (!result.ok) { setSaveError(result.error); return; }
+    setEditing(false);
+    onSaved(result.content);
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter') commitEdit();
+    if (e.key === 'Escape') cancelEdit();
+  };
+
   if (entry.type === 'alias') {
+    if (editing) {
+      return (
+        <>
+          <tr className="entry-row entry-row-editing">
+            <td className="entry-type">{badge('alias', 'purple')}</td>
+            <td className="entry-key">
+              <input
+                ref={keyRef}
+                className="inline-input"
+                value={editKey}
+                onChange={e => setEditKey(e.target.value)}
+                onKeyDown={handleKeyDown}
+                spellCheck={false}
+              />
+            </td>
+            <td className="entry-value">
+              <input
+                className="inline-input"
+                value={editVal}
+                onChange={e => setEditVal(e.target.value)}
+                onKeyDown={handleKeyDown}
+                spellCheck={false}
+              />
+            </td>
+            <td className="entry-actions entry-edit-actions">
+              <button className="btn-save-inline" onClick={commitEdit} disabled={saving} title="Save (Enter)">
+                {saving ? '…' : '✓'}
+              </button>
+              <button className="btn-cancel-inline" onClick={cancelEdit} title="Cancel (Esc)">✕</button>
+            </td>
+          </tr>
+          {saveError && (
+            <tr className="entry-row-error-row">
+              <td colSpan={4}><span className="inline-error">{saveError}</span></td>
+            </tr>
+          )}
+        </>
+      );
+    }
     return (
-      <tr className="entry-row">
+      <tr className="entry-row entry-row-editable" onDoubleClick={startEdit} title="Double-click to edit">
         <td className="entry-type">{badge('alias', 'purple')}</td>
         <td className="entry-key"><code>{entry.key}</code></td>
         <td className="entry-value"><code>{entry.value}</code></td>
-        <td className="entry-actions"><DeleteButton onClick={() => onDelete(entry)} /></td>
+        <td className="entry-actions">
+          <button className="btn-edit" onClick={startEdit} title="Edit">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M8.5 1.5a1.414 1.414 0 0 1 2 2L4 10H2v-2L8.5 1.5Z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"/>
+            </svg>
+          </button>
+          <DeleteButton onClick={() => onDelete(entry)} />
+        </td>
       </tr>
     );
   }
+
   if (entry.type === 'export') {
     return (
       <tr className="entry-row">
@@ -116,6 +203,52 @@ function EntryRow({ entry, onDelete }) {
       <td className="entry-key" colSpan={2}><code>{entry.raw}</code></td>
       <td className="entry-actions" />
     </tr>
+  );
+}
+
+function TabLabel({ title, isActive, onClick, onRename }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const inputRef = useRef(null);
+
+  const startRename = (e) => {
+    e.stopPropagation();
+    setDraft(title);
+    setEditing(true);
+    setTimeout(() => { inputRef.current?.focus(); inputRef.current?.select(); }, 0);
+  };
+
+  const commit = async () => {
+    const trimmed = draft.trim();
+    if (!trimmed || trimmed === title) { setEditing(false); return; }
+    setEditing(false);
+    await onRename(title, trimmed);
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); commit(); }
+    if (e.key === 'Escape') setEditing(false);
+    e.stopPropagation();
+  };
+
+  if (editing) {
+    return (
+      <input
+        ref={inputRef}
+        className="tab-rename-input"
+        value={draft}
+        onChange={e => setDraft(e.target.value)}
+        onKeyDown={handleKeyDown}
+        onBlur={commit}
+        onClick={e => e.stopPropagation()}
+      />
+    );
+  }
+
+  return (
+    <span onDoubleClick={startRename} title="Double-click to rename">
+      {title}
+    </span>
   );
 }
 
@@ -408,6 +541,19 @@ export default function App() {
     }
   };
 
+  const handleEntryEdited = (newContent) => {
+    applyContent(newContent);
+  };
+
+  const handleSectionRenamed = async (oldTitle, newTitle) => {
+    const result = await window.zshrcAPI.renameSection({ oldTitle, newTitle });
+    if (!result.ok) {
+      setError(result.error);
+    } else {
+      applyContent(result.content);
+    }
+  };
+
   const active = sections[activeTab];
 
   return (
@@ -447,7 +593,12 @@ export default function App() {
                 className={`tab ${i === activeTab ? 'tab-active' : ''}`}
                 onClick={() => setActiveTab(i)}
               >
-                {s.title}
+                <TabLabel
+                  title={s.title}
+                  isActive={i === activeTab}
+                  onClick={() => setActiveTab(i)}
+                  onRename={handleSectionRenamed}
+                />
               </button>
             ))}
           </div>
@@ -468,7 +619,7 @@ export default function App() {
                     </thead>
                     <tbody>
                       {active.entries.map((e, i) => (
-                        <EntryRow key={i} entry={e} onDelete={setConfirmDelete} />
+                        <EntryRow key={i} entry={e} onDelete={setConfirmDelete} onSaved={handleEntryEdited} />
                       ))}
                     </tbody>
                   </table>

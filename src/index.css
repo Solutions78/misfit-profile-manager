@@ -178,6 +178,20 @@ body {
   bottom: -1px;
 }
 
+.tab-rename-input {
+  background: var(--bg4);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 1px 6px;
+  outline: none;
+  width: 10ch;
+  min-width: 6ch;
+  max-width: 22ch;
+}
+
 /* ── Content ──────────────────────────────────────────── */
 .content {
   flex: 1;
@@ -223,8 +237,93 @@ body {
 
 .entry-type { width: 80px; }
 .entry-key { width: 200px; }
-.entry-actions { width: 36px; text-align: right; }
-.th-actions { width: 36px; }
+.entry-actions { width: 56px; text-align: right; }
+.th-actions { width: 56px; }
+
+/* Editable alias rows get a subtle cursor hint */
+.entry-row-editable { cursor: default; }
+.entry-row-editable:hover td { background: var(--bg3); }
+
+/* Active editing row */
+.entry-row-editing td { background: rgba(124,106,247,0.07); padding-top: 6px; padding-bottom: 6px; }
+
+/* Inline inputs inside table cells */
+.inline-input {
+  width: 100%;
+  background: var(--bg4);
+  border: 1px solid var(--accent);
+  border-radius: 5px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  padding: 4px 8px;
+  outline: none;
+  box-sizing: border-box;
+}
+.inline-input:focus { border-color: var(--accent2); box-shadow: 0 0 0 2px rgba(168,85,247,0.15); }
+
+/* Error row below an editing row */
+.entry-row-error-row td { padding: 0 12px 6px; border-bottom: none; }
+.inline-error {
+  font-size: 11px;
+  color: var(--red);
+  background: rgba(248,113,113,0.08);
+  border: 1px solid rgba(248,113,113,0.25);
+  border-radius: 4px;
+  padding: 3px 8px;
+  display: inline-block;
+}
+
+/* Edit + delete action buttons */
+.entry-edit-actions { white-space: nowrap; }
+
+.btn-edit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: transparent;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+  transition: color 0.15s, background 0.15s;
+}
+.entry-row-editable:hover .btn-edit { color: var(--text2); }
+.btn-edit:hover { color: var(--accent) !important; background: rgba(124,106,247,0.12); }
+
+.btn-save-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(52,211,153,0.12);
+  border: 1px solid rgba(52,211,153,0.3);
+  color: var(--green);
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s;
+  margin-right: 3px;
+}
+.btn-save-inline:hover { background: rgba(52,211,153,0.22); }
+.btn-save-inline:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.btn-cancel-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text2);
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.btn-cancel-inline:hover { color: var(--text); }
 
 .btn-delete {
   display: inline-flex;
