@@ -24,22 +24,34 @@ function parseZshrc(content) {
 }
 
 function parseLine(line) {
-  // alias foo='bar baz'
+  // zsh: alias foo='bar baz'
   const aliasMatch = line.match(/^alias\s+([^=]+)='(.*)'$/);
   if (aliasMatch) return { type: 'alias', key: aliasMatch[1], value: aliasMatch[2], raw: line };
 
-  // alias foo="bar baz"
+  // zsh: alias foo="bar baz"
   const aliasMatchDQ = line.match(/^alias\s+([^=]+)="(.*)"$/);
   if (aliasMatchDQ) return { type: 'alias', key: aliasMatchDQ[1], value: aliasMatchDQ[2], raw: line };
 
-  // export VAR=value
+  // PowerShell: Set-Alias -Name foo -Value bar
+  const psAliasMatch = line.match(/^Set-Alias\s+-Name\s+(\S+)\s+-Value\s+(.+)$/i);
+  if (psAliasMatch) return { type: 'alias', key: psAliasMatch[1], value: psAliasMatch[2].trim(), raw: line };
+
+  // PowerShell: function foo { ... }
+  const psFnMatch = line.match(/^function\s+(\S+)\s*\{(.+)\}$/);
+  if (psFnMatch) return { type: 'alias', key: psFnMatch[1], value: psFnMatch[2].trim(), raw: line };
+
+  // zsh: export VAR=value
   const exportMatch = line.match(/^export\s+([^=]+)=(.*)$/);
   if (exportMatch) return { type: 'export', key: exportMatch[1], value: exportMatch[2].replace(/^["']|["']$/g, ''), raw: line };
 
-  // setopt ...
+  // PowerShell: $env:VAR = 'value'
+  const psEnvMatch = line.match(/^\$env:([^=\s]+)\s*=\s*['"]?(.+?)['"]?$/);
+  if (psEnvMatch) return { type: 'export', key: psEnvMatch[1], value: psEnvMatch[2], raw: line };
+
+  // zsh: setopt ...
   if (line.startsWith('setopt')) return { type: 'setopt', key: null, value: line.replace('setopt ', ''), raw: line };
 
-  // function definition start / single-line function call
+  // zsh/bash: function definition opener
   if (line.endsWith('{') || line.endsWith('(')) return { type: 'function', key: line, value: null, raw: line };
 
   return { type: 'raw', key: null, value: null, raw: line };
@@ -325,7 +337,8 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [showAddAlias, setShowAddAlias] = useState(false);
   const [showAddSection, setShowAddSection] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(null); // entry or null
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [profilePath, setProfilePath] = useState('');
   const [error, setError] = useState('');
   const [tabMode, setTabMode] = useState(
     () => localStorage.getItem('tabMode') || 'scroll'
@@ -342,6 +355,7 @@ export default function App() {
       const parsed = parseZshrc(result.content);
       setSections(parsed);
       setActiveTab(prev => Math.min(prev, Math.max(0, parsed.length - 1)));
+      if (result.profilePath) setProfilePath(result.profilePath);
     }
     setLoading(false);
   }, []);
@@ -399,7 +413,10 @@ export default function App() {
   return (
     <div className="app">
       <div className="titlebar">
-        <span className="titlebar-title">Misfit Profile Manager</span>
+        <span className="titlebar-title">
+          Misfit Profile Manager
+          {profilePath && <span className="titlebar-profile">{profilePath.replace(/.*[/\\]/, '~/')}</span>}
+        </span>
         <div className="titlebar-actions">
           <button
             className="btn-icon-toggle"

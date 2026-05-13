@@ -1,8 +1,8 @@
 {
   "name": "misfit-profile-manager",
-  "productName": "misfit-profile-manager",
+  "productName": "Misfit Profile Manager",
   "version": "1.0.0",
-  "description": "My Electron application description",
+  "description": "Desktop manager for shell aliases and shortcuts — a Modular Misfits tool",
   "main": ".webpack/main",
   "private": true,
   "scripts": {
@@ -14,10 +14,10 @@
   },
   "keywords": [],
   "author": {
-    "name": "Tony Maida",
-    "email": "Tony.Maida@ColvinRun.com"
+    "name": "Modular Misfits",
+    "email": "tony@modularmisfits.com"
   },
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE.md",
   "devDependencies": {
     "@babel/core": "^7.29.0",
     "@babel/preset-react": "^7.28.5",
@@ -25,6 +25,7 @@
     "@electron-forge/maker-deb": "^7.11.1",
     "@electron-forge/maker-rpm": "^7.11.1",
     "@electron-forge/maker-squirrel": "^7.11.1",
+    "@electron-forge/maker-wix": "^7.11.1",
     "@electron-forge/maker-zip": "^7.11.1",
     "@electron-forge/plugin-auto-unpack-natives": "^7.11.1",
     "@electron-forge/plugin-fuses": "^7.11.1",
